@@ -36,7 +36,7 @@ public class UserController {
 
     @PostMapping("register")
     public BaseResponse<Long> userRegister(@RequestBody UserRegisterRequest params) {
-        long result = userService.userRegister(params);
+        var result = userService.userRegister(params);
         return ResultUtils.success(result);
     }
 
