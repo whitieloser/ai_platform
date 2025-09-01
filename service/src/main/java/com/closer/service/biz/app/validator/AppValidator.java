@@ -1,8 +1,10 @@
 package com.closer.service.biz.app.validator;
 
+import cn.hutool.core.util.StrUtil;
 import com.closer.service.biz.app.dto.AppUpdateRequest;
 import com.closer.service.biz.app.entity.App;
 import com.closer.service.biz.user.dto.vo.LoginUserVO;
+import com.closer.service.biz.user.entity.User;
 import com.closer.service.support.common.DeleteRequest;
 import com.closer.service.support.constant.UserConstant;
 import com.closer.service.support.exception.BusinessException;

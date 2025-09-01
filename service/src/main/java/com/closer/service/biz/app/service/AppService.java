@@ -6,11 +6,13 @@ import com.closer.service.biz.app.dto.AppQueryRequest;
 import com.closer.service.biz.app.dto.AppUpdateRequest;
 import com.closer.service.biz.app.dto.vo.AppVO;
 import com.closer.service.biz.user.dto.vo.LoginUserVO;
+import com.closer.service.biz.user.entity.User;
 import com.closer.service.support.common.DeleteRequest;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.core.service.IService;
 import com.closer.service.biz.app.entity.App;
+import reactor.core.publisher.Flux;
 
 import java.util.List;
 
@@ -81,10 +83,34 @@ public interface AppService extends IService<App> {
      */
     Page<AppVO> getGoodAppVOByPage(AppQueryRequest params);
 
-
+    /**
+     * 删除应用
+     * @param params 删除参数
+     * @return 删除结果
+     */
     boolean deleteByAdmin(DeleteRequest params);
 
+    /**
+     * 修改应用
+     * @param params 修改参数
+     * @return 修改结果
+     */
     boolean updateByAdmin(AppAdminUpdateRequest params);
 
+    /**
+     * 获取应用列表
+     * @param params 获取参数
+     * @return 应用列表
+     */
     Page<AppVO> listAppVOByPageByAdmin(AppQueryRequest params);
+
+    /**
+     * 应用聊天生成代码（流式 SSE）
+     *
+     * @param appId   应用 ID
+     * @param message 用户消息
+     * @param loginUser 登录用户
+     * @return 生成结果流
+     */
+    Flux<String> chatToGenCode(Long appId, String message, LoginUserVO loginUser);
 }

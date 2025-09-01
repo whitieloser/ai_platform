@@ -3,6 +3,7 @@ package com.closer.service.biz.app.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
+import com.closer.service.biz.ai.core.AiCodeGeneratorFacade;
 import com.closer.service.biz.ai.enums.CodeGenTypeEnum;
 import com.closer.service.biz.app.dto.AppAddRequest;
 import com.closer.service.biz.app.dto.AppAdminUpdateRequest;
@@ -26,6 +27,7 @@ import com.closer.service.biz.app.entity.App;
 import com.closer.service.repository.AppMapper;
 import com.closer.service.biz.app.service.AppService;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -44,9 +46,12 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
 
     private final UserService userService;
 
-    public AppServiceImpl(AppValidator validator, UserService userService) {
+    private final AiCodeGeneratorFacade genCode;
+
+    public AppServiceImpl(AppValidator validator, UserService userService,AiCodeGeneratorFacade genCode) {
         this.validator = validator;
         this.userService = userService;
+        this.genCode = genCode;
     }
 
 
@@ -235,5 +240,20 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         return appVOPage;
     }
 
+    @Override
+    public Flux<String> chatToGenCode(Long appId, String message, LoginUserVO loginUser){
+        ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用 ID 不能为空");
+        ThrowUtils.throwIf(StrUtil.isBlank(message), ErrorCode.PARAMS_ERROR, "用户消息不能为空");
+        var app = this.getById(appId);
+        if (!app.getUserId().equals(loginUser.getId())){
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR,"无权限访问该应用");
+        }
+        var codeGenType = app.getCodeGenType();
+        var codeGenTypeEnum = CodeGenTypeEnum.getEnumByValue(codeGenType);
+        if (codeGenTypeEnum == null){
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR,"不支持的代码生成类型");
+        }
+        return genCode.generateAndSaveCodeStream(message,codeGenTypeEnum,appId);
+    }
 
 }

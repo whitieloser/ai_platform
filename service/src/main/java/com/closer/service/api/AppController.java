@@ -1,5 +1,7 @@
 package com.closer.service.api;
 
+import cn.hutool.core.util.StrUtil;
+import cn.hutool.json.JSONUtil;
 import com.closer.service.biz.app.dto.AppAddRequest;
 import com.closer.service.biz.app.dto.AppAdminUpdateRequest;
 import com.closer.service.biz.app.dto.AppQueryRequest;
@@ -11,15 +13,19 @@ import com.closer.service.support.common.BaseResponse;
 import com.closer.service.support.common.DeleteRequest;
 import com.closer.service.support.common.ResultUtils;
 import com.closer.service.support.constant.UserConstant;
+import com.closer.service.support.exception.ErrorCode;
+import com.closer.service.support.exception.ThrowUtils;
 import com.mybatisflex.core.paginate.Page;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.http.MediaType;
+import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.closer.service.biz.app.service.AppService;
-import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+import java.util.Map;
 
 import static com.closer.service.support.constant.UserConstant.USER_LOGIN_STATE;
 
@@ -40,24 +46,21 @@ public class AppController {
 
     @PostMapping("/add")
     public BaseResponse<Long> addApp(@RequestBody AppAddRequest params, HttpServletRequest  request){
-        var userObj = request.getSession().getAttribute(USER_LOGIN_STATE);
-        var loginUser = (LoginUserVO) userObj;
+        var loginUser= getLoginUserVO(request);
         var result = appService.addApp(params, loginUser);
         return ResultUtils.success(result);
     }
 
     @PostMapping("/update")
     public BaseResponse<Boolean> updateApp(@RequestBody AppUpdateRequest params,HttpServletRequest  request){
-        var userObj = request.getSession().getAttribute(USER_LOGIN_STATE);
-        var loginUser = (LoginUserVO) userObj;
+        var loginUser= getLoginUserVO(request);
         var result = appService.updateApp(params, loginUser);
         return ResultUtils.success(result);
     }
 
     @PostMapping("/delete")
     public BaseResponse<Boolean> deleteApp(@RequestBody DeleteRequest params, HttpServletRequest  request){
-        var userObj = request.getSession().getAttribute(USER_LOGIN_STATE);
-        var loginUser = (LoginUserVO) userObj;
+        var loginUser= getLoginUserVO(request);
         var result = appService.delete(params,loginUser);
         return ResultUtils.success(result);
     }
@@ -70,8 +73,7 @@ public class AppController {
 
     @PostMapping("/my/list/page/vo")
     public BaseResponse<Page<AppVO>> getMyAppVOByPage(@RequestBody AppQueryRequest params, HttpServletRequest  request){
-        var userObj = request.getSession().getAttribute(USER_LOGIN_STATE);
-        var loginUser = (LoginUserVO) userObj;
+        var loginUser= getLoginUserVO(request);
         var result = appService.getMyAppVOByPage(params, loginUser);
         return ResultUtils.success(result);
     }
@@ -135,5 +137,38 @@ public class AppController {
         return ResultUtils.success(result);
     }
 
+    @GetMapping(value = "/chat/gen/code", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> chatToGenCode(@RequestParam Long appId,
+                                      @RequestParam String message,
+                                      HttpServletRequest request) {
+        // 参数校验
+        ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用ID无效");
+        ThrowUtils.throwIf(StrUtil.isBlank(message), ErrorCode.PARAMS_ERROR, "用户消息不能为空");
+        // 获取当前登录用户
+        var loginUser= getLoginUserVO(request);
+        // 调用服务生成代码（流式）
+        var contentFlux = appService.chatToGenCode(appId, message, loginUser);
+        // 转换为 ServerSentEvent格式
+        return  contentFlux
+                .map(chunk -> {
+                    var wrapper = Map.of("d", chunk);
+                    var jsonData = JSONUtil.toJsonStr(wrapper);
+                    return ServerSentEvent.<String>builder()
+                            .data(jsonData)
+                            .build();
+                })
+                .concatWith(Mono.just(
+                        // 发送结束事件
+                        ServerSentEvent.<String>builder()
+                                .event("done")
+                                .data("")
+                                .build()
+                ));
+    }
+
+    public LoginUserVO getLoginUserVO(HttpServletRequest request){
+        var userObj = request.getSession().getAttribute(USER_LOGIN_STATE);
+        return (LoginUserVO) userObj;
+    }
 
 }
