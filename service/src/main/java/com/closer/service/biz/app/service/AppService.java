@@ -113,4 +113,13 @@ public interface AppService extends IService<App> {
      * @return 生成结果流
      */
     Flux<String> chatToGenCode(Long appId, String message, LoginUserVO loginUser);
+
+    /**
+     * 应用部署
+     *
+     * @param appId   应用 ID
+     * @param loginUser 登录用户
+     * @return 部署结果
+     */
+    String deployApp(Long appId, LoginUserVO loginUser);
 }

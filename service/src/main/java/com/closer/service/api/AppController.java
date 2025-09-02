@@ -2,10 +2,7 @@ package com.closer.service.api;
 
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
-import com.closer.service.biz.app.dto.AppAddRequest;
-import com.closer.service.biz.app.dto.AppAdminUpdateRequest;
-import com.closer.service.biz.app.dto.AppQueryRequest;
-import com.closer.service.biz.app.dto.AppUpdateRequest;
+import com.closer.service.biz.app.dto.*;
 import com.closer.service.biz.app.dto.vo.AppVO;
 import com.closer.service.biz.user.dto.vo.LoginUserVO;
 import com.closer.service.support.annotation.AuthCheck;
@@ -165,6 +162,26 @@ public class AppController {
                                 .build()
                 ));
     }
+
+    /**
+     * 应用部署
+     *
+     * @param appDeployRequest 部署请求
+     * @param request          请求
+     * @return 部署 URL
+     */
+    @PostMapping("/deploy")
+    public BaseResponse<String> deployApp(@RequestBody AppDeployRequest appDeployRequest, HttpServletRequest request) {
+        ThrowUtils.throwIf(appDeployRequest == null, ErrorCode.PARAMS_ERROR);
+        var appId = appDeployRequest.getAppId();
+        ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用 ID 不能为空");
+        // 获取当前登录用户
+        var loginUser = getLoginUserVO(request);
+        // 调用服务部署应用
+        var deployUrl = appService.deployApp(appId, loginUser);
+        return ResultUtils.success(deployUrl);
+    }
+
 
     public LoginUserVO getLoginUserVO(HttpServletRequest request){
         var userObj = request.getSession().getAttribute(USER_LOGIN_STATE);
