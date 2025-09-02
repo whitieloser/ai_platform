@@ -6,7 +6,7 @@ const router = createRouter({
     {
       path: '/',
       name: '主页',
-      component: () => import('@/pages/homeView.vue')
+      component: () => import('@/pages/HomeView.vue')
     },
     {
       path: '/user/login',
@@ -22,7 +22,22 @@ const router = createRouter({
       path: '/admin/userManage',
       name: '用户管理',
       component: () => import('@/pages/admin/UserManagePage.vue'),
-    }
+    },
+    {
+      path: '/admin/appManage',
+      name: '应用管理',
+      component: () => import('@/pages/admin/AppManagePage.vue'),
+    },
+    {
+      path: '/app/chat/:id',
+      name: '应用对话',
+      component: () => import('@/pages/app/AppChatPage.vue'),
+    },
+    {
+      path: '/app/edit/:id',
+      name: '编辑应用',
+      component: () => import('@/pages/app/AppEditPage.vue'),
+    },
   ]
 })
 

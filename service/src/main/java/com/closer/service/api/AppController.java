@@ -69,7 +69,7 @@ public class AppController {
     }
 
     @PostMapping("/my/list/page/vo")
-    public BaseResponse<Page<AppVO>> getMyAppVOByPage(@RequestBody AppQueryRequest params, HttpServletRequest  request){
+    public BaseResponse<Page<AppVO>> listMyAppVOByPage(@RequestBody AppQueryRequest params, HttpServletRequest  request){
         var loginUser= getLoginUserVO(request);
         var result = appService.getMyAppVOByPage(params, loginUser);
         return ResultUtils.success(result);
