@@ -6,17 +6,17 @@ import com.closer.service.biz.ai.enums.CodeGenTypeEnum;
 import com.closer.service.biz.ai.service.AiCodeGeneratorService;
 import com.closer.service.support.exception.BusinessException;
 import com.closer.service.support.exception.ErrorCode;
-import org.apache.commons.logging.Log;
-import org.apache.commons.logging.LogFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
 import java.io.File;
 
 @Service
+@Slf4j
 public class AiCodeGeneratorFacade {
 
-    private static final Log log = LogFactory.getLog(AiCodeGeneratorFacade.class);
+
     private final AiCodeGeneratorService aiCodeGeneratorService;
 
     public AiCodeGeneratorFacade(AiCodeGeneratorService aiCodeGeneratorService) {
