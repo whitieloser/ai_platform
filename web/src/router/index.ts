@@ -19,6 +19,16 @@ const router = createRouter({
       component: () => import('@/pages/user/UserRegisterPage.vue')
     },
     {
+      path: '/app/chat/:id',
+      name: '应用对话',
+      component: () => import('@/pages/app/AppChatPage.vue'),
+    },
+    {
+      path: '/app/edit/:id',
+      name: '编辑应用',
+      component: () => import('@/pages/app/AppEditPage.vue'),
+    },
+    {
       path: '/admin/userManage',
       name: '用户管理',
       component: () => import('@/pages/admin/UserManagePage.vue'),
@@ -29,15 +39,11 @@ const router = createRouter({
       component: () => import('@/pages/admin/AppManagePage.vue'),
     },
     {
-      path: '/app/chat/:id',
-      name: '应用对话',
-      component: () => import('@/pages/app/AppChatPage.vue'),
+      path: '/admin/chatManage',
+      name: '对话管理',
+      component: () => import('@/pages/admin/ChatManagePage.vue'),
     },
-    {
-      path: '/app/edit/:id',
-      name: '编辑应用',
-      component: () => import('@/pages/app/AppEditPage.vue'),
-    },
+
   ]
 })
 
