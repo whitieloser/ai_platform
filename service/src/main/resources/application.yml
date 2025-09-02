@@ -14,6 +14,8 @@ logging:
     console: "%d{yyyy-MM-dd HH:mm:ss} %-5level %msg%n"
 server:
   port: 8123
+  servlet:
+    context-path: /api
 # springdoc-openapi
 springdoc:
   group-configs:
