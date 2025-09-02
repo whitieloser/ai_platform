@@ -17,7 +17,7 @@ class AiCodeGeneratorFacadeTest {
     @Test
     void generateAndSaveCodeStream() {
         var codeStream = aiCodeGeneratorFacade.generateAndSaveCodeStream(
-                "生成一个简单的HTML页面，内容是一个简单的任务记录小工具，代码不超过一百行", CodeGenTypeEnum.MULTI_FILE);
+                "生成一个简单的HTML页面，内容是一个简单的任务记录小工具，代码不超过一百行", CodeGenTypeEnum.MULTI_FILE,1L);
         //阻塞等待所有数据收集完成
         var result = codeStream.collectList().block();
         //验证结果
