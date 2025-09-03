@@ -6,6 +6,7 @@ import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.core.service.IService;
 import com.closer.service.biz.chatHistory.entity.ChatHistory;
+import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 
 import java.time.LocalDateTime;
 
@@ -53,4 +54,13 @@ public interface ChatHistoryService extends IService<ChatHistory> {
      * @return 对话历史分页
      */
     Page<ChatHistory> listAppChatHistoryByPage(Long appId, int pageSize, LocalDateTime lastCreateTime, LoginUserVO loginUser);
+
+    /**
+     * 加载对话历史到内存
+     * @param appId 应用Id
+     * @param chatMemory 聊天记忆
+     * @param maxCount 最大数量
+     * @return 加载数量
+     */
+    int loadChatHistoryToMemory(Long appId, MessageWindowChatMemory chatMemory, int maxCount);
 }

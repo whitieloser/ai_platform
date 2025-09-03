@@ -26,12 +26,14 @@ public class AiCodeGeneratorServiceFactory {
     private final StreamingChatModel streamingChatModel;
 
     private final RedisChatMemoryStore redisChatMemoryStore;
+    private final ChatHistoryService chatHistoryService;
 
     public AiCodeGeneratorServiceFactory(ChatModel chatModel, StreamingChatModel streamingChatModel,
-                                         RedisChatMemoryStore redisChatMemoryStore) {
+                                         RedisChatMemoryStore redisChatMemoryStore, ChatHistoryService chatHistoryService) {
         this.chatModel = chatModel;
         this.streamingChatModel = streamingChatModel;
         this.redisChatMemoryStore = redisChatMemoryStore;
+        this.chatHistoryService = chatHistoryService;
     }
 
     /**
@@ -69,6 +71,8 @@ public class AiCodeGeneratorServiceFactory {
                 .chatMemoryStore(redisChatMemoryStore)
                 .maxMessages(20)
                 .build();
+        //从数据库加载历史对话到记忆中
+        chatHistoryService.loadChatHistoryToMemory(appId, chatMemory, 20);
         return AiServices.builder(AiCodeGeneratorService.class)
                 .chatModel(chatModel)
                 .streamingChatModel(streamingChatModel)
