@@ -3,25 +3,23 @@ package com.closer.service.biz.ai.core;
 import com.closer.service.biz.ai.core.parser.CodeParserExecutor;
 import com.closer.service.biz.ai.core.saver.CodeFileSaverExecutor;
 import com.closer.service.biz.ai.enums.CodeGenTypeEnum;
+import com.closer.service.biz.ai.factory.AiCodeGeneratorServiceFactory;
 import com.closer.service.biz.ai.service.AiCodeGeneratorService;
 import com.closer.service.support.exception.BusinessException;
 import com.closer.service.support.exception.ErrorCode;
-import org.apache.commons.logging.Log;
-import org.apache.commons.logging.LogFactory;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
 import java.io.File;
 
 @Service
+@Slf4j
 public class AiCodeGeneratorFacade {
 
-    private static final Log log = LogFactory.getLog(AiCodeGeneratorFacade.class);
-    private final AiCodeGeneratorService aiCodeGeneratorService;
-
-    public AiCodeGeneratorFacade(AiCodeGeneratorService aiCodeGeneratorService) {
-        this.aiCodeGeneratorService = aiCodeGeneratorService;
-    }
+    @Resource
+    private AiCodeGeneratorServiceFactory aiCodeGeneratorServiceFactory ;
 
     /**
      * 统一入口：根据类型生成并保存代码
@@ -33,6 +31,8 @@ public class AiCodeGeneratorFacade {
         if(codeGenTypeEnum == null){
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "生成类型为空");
         }
+        // 根据 appId 获取对应的 AI 服务实例
+        AiCodeGeneratorService aiCodeGeneratorService = aiCodeGeneratorServiceFactory.getAiCodeGeneratorService(appId);
         return switch (codeGenTypeEnum) {
             case HTML -> {
                 var result = aiCodeGeneratorService.generateHtmlCode(userMessage);
@@ -59,6 +59,8 @@ public class AiCodeGeneratorFacade {
         if(codeGenTypeEnum == null){
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "生成类型为空");
         }
+        // 根据 appId 获取对应的 AI 服务实例
+        AiCodeGeneratorService aiCodeGeneratorService = aiCodeGeneratorServiceFactory.getAiCodeGeneratorService(appId);
         return switch (codeGenTypeEnum){
             case HTML -> {
                 var result = aiCodeGeneratorService.generateHtmlCodeStream(userMessage);
@@ -101,8 +103,5 @@ public class AiCodeGeneratorFacade {
             }
         });
     }
-
-
-
 
 }

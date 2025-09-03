@@ -13,6 +13,8 @@ import com.closer.service.biz.app.dto.AppQueryRequest;
 import com.closer.service.biz.app.dto.AppUpdateRequest;
 import com.closer.service.biz.app.dto.vo.AppVO;
 import com.closer.service.biz.app.validator.AppValidator;
+import com.closer.service.biz.chatHistory.enums.ChatHistoryMessageTypeEnum;
+import com.closer.service.biz.chatHistory.service.ChatHistoryService;
 import com.closer.service.biz.user.dto.vo.LoginUserVO;
 import com.closer.service.biz.user.dto.vo.UserVO;
 import com.closer.service.biz.user.entity.User;
@@ -28,13 +30,16 @@ import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.closer.service.biz.app.entity.App;
 import com.closer.service.repository.AppMapper;
 import com.closer.service.biz.app.service.AppService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
 import java.io.File;
+import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -43,6 +48,7 @@ import java.util.stream.Collectors;
  * @author closer
  */
 @Service
+@Slf4j
 public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppService{
 
     private final AppValidator validator;
@@ -51,10 +57,13 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
 
     private final AiCodeGeneratorFacade genCode;
 
-    public AppServiceImpl(AppValidator validator, UserService userService,AiCodeGeneratorFacade genCode) {
+    private final ChatHistoryService chatHistoryService;
+
+    public AppServiceImpl(AppValidator validator, UserService userService,AiCodeGeneratorFacade genCode,ChatHistoryService chatHistoryService) {
         this.validator = validator;
         this.userService = userService;
         this.genCode = genCode;
+        this.chatHistoryService = chatHistoryService;
     }
 
 
@@ -96,6 +105,23 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         var oldApp = this.getById(params.getId());
         validator.validateDelete(params,loginUser,oldApp);
         return this.removeById(params.getId());
+    }
+
+    @Override
+    public boolean removeById(Serializable id){
+        if(Objects.isNull(id)){
+            return false;
+        }
+        var appId = Long.valueOf( id.toString());
+        if (appId <= 0) {
+            return false;
+        }
+        try {
+            chatHistoryService.deleteByAppId(appId);
+        } catch (Exception e){
+            log.error("删除应用时，删除聊天记录失败:{}",e.getMessage());
+        }
+        return super.removeById(id);
     }
 
     @Override
@@ -251,12 +277,35 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         if (!app.getUserId().equals(loginUser.getId())){
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR,"无权限访问该应用");
         }
+        //获取应用的代码生成类型
         var codeGenType = app.getCodeGenType();
         var codeGenTypeEnum = CodeGenTypeEnum.getEnumByValue(codeGenType);
         if (codeGenTypeEnum == null){
             throw new BusinessException(ErrorCode.SYSTEM_ERROR,"不支持的代码生成类型");
         }
-        return genCode.generateAndSaveCodeStream(message,codeGenTypeEnum,appId);
+        //通过校验后，添加用户消息到对话历史
+        chatHistoryService.addChatMessage(appId,message, ChatHistoryMessageTypeEnum.USER.getValue(),loginUser.getId());
+        //调用AI生成代码（流式）
+        var contentFlux = genCode.generateAndSaveCodeStream(message,codeGenTypeEnum,appId);
+        // 收集AI响应内容并在完成后记录到对话历史
+        var aiResponseBuilder = new StringBuilder();
+        return contentFlux
+                .map(chunk -> {
+                    aiResponseBuilder.append( chunk);
+                    return chunk;
+                })
+                .doOnComplete(() -> {
+                    // 添加AI消息到对话历史
+                    var aiResponse = aiResponseBuilder.toString();
+                    if(StrUtil.isNotBlank(aiResponse)){
+                        chatHistoryService.addChatMessage(appId,aiResponseBuilder.toString(), ChatHistoryMessageTypeEnum.AI.getValue(),loginUser.getId());
+                    }
+                })
+                .doOnError(error -> {
+                    //如果AI回复失败，也要记录错误消息
+                    var errorMessage ="AI回复错误：" +  error.getMessage();
+                    chatHistoryService.addChatMessage(appId,errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(),loginUser.getId());
+                });
     }
 
     @Override
@@ -302,4 +351,5 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         //9.返回可访问的URL
         return String.format("%s/%s/", AppConstant.CODE_DEPLOY_HOST, deployKey);
     }
+
 }
