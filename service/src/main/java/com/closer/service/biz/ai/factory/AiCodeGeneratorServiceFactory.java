@@ -2,11 +2,16 @@ package com.closer.service.biz.ai.factory;
 
 
 
+import com.closer.service.biz.ai.enums.CodeGenTypeEnum;
 import com.closer.service.biz.ai.service.AiCodeGeneratorService;
+import com.closer.service.biz.ai.tools.FileWriteTool;
 import com.closer.service.biz.chatHistory.service.ChatHistoryService;
+import com.closer.service.support.exception.BusinessException;
+import com.closer.service.support.exception.ErrorCode;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import dev.langchain4j.community.store.memory.chat.redis.RedisChatMemoryStore;
+import dev.langchain4j.data.message.ToolExecutionResultMessage;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.StreamingChatModel;
@@ -23,15 +28,20 @@ public class AiCodeGeneratorServiceFactory {
 
     private final ChatModel chatModel;
 
-    private final StreamingChatModel streamingChatModel;
+    private final StreamingChatModel openAiStreamingChatModel;
+
+    private final StreamingChatModel reasoningStreamingChatModel;
 
     private final RedisChatMemoryStore redisChatMemoryStore;
+
     private final ChatHistoryService chatHistoryService;
 
-    public AiCodeGeneratorServiceFactory(ChatModel chatModel, StreamingChatModel streamingChatModel,
-                                         RedisChatMemoryStore redisChatMemoryStore, ChatHistoryService chatHistoryService) {
+    public AiCodeGeneratorServiceFactory(ChatModel chatModel, StreamingChatModel openAiStreamingChatModel,
+                                         RedisChatMemoryStore redisChatMemoryStore, ChatHistoryService chatHistoryService,
+                                         StreamingChatModel reasoningStreamingChatModel) {
         this.chatModel = chatModel;
-        this.streamingChatModel = streamingChatModel;
+        this.openAiStreamingChatModel = openAiStreamingChatModel;
+        this.reasoningStreamingChatModel= reasoningStreamingChatModel;
         this.redisChatMemoryStore = redisChatMemoryStore;
         this.chatHistoryService = chatHistoryService;
     }
@@ -43,7 +53,7 @@ public class AiCodeGeneratorServiceFactory {
      * - 写入后 30 分钟过期
      * - 访问后 10 分钟过期
      */
-    private final Cache<Long, AiCodeGeneratorService> serviceCache = Caffeine.newBuilder()
+    private final Cache<String, AiCodeGeneratorService> serviceCache = Caffeine.newBuilder()
             .maximumSize(1000)
             .expireAfterWrite(Duration.ofMinutes(30))
             .expireAfterAccess(Duration.ofMinutes(10))
@@ -53,10 +63,26 @@ public class AiCodeGeneratorServiceFactory {
             .build();
 
     /**
-     * 根据 appId 获取服务（带缓存）
+     * 根据 appId 获取服务（带缓存）兼容历史逻辑
      */
     public AiCodeGeneratorService getAiCodeGeneratorService(long appId) {
-        return serviceCache.get(appId, this::createAiCodeGeneratorService);
+        return getAiCodeGeneratorService(appId, CodeGenTypeEnum.HTML);
+    }
+
+    /**
+     * 根据 appId 和代码生成类型获取服务（带缓存）
+     */
+    public AiCodeGeneratorService getAiCodeGeneratorService(long appId,CodeGenTypeEnum codeGenType) {
+        var cacheKey = buildCacheKey(appId, codeGenType);
+        return serviceCache.get(cacheKey,key -> createAiCodeGeneratorService(appId,codeGenType));
+    }
+
+
+    /**
+     * 构建缓存 key
+     */
+    private String buildCacheKey(long appId, CodeGenTypeEnum codeGenType) {
+        return appId + "_" + codeGenType.getValue();
     }
 
     /**
@@ -75,9 +101,41 @@ public class AiCodeGeneratorServiceFactory {
         chatHistoryService.loadChatHistoryToMemory(appId, chatMemory, 20);
         return AiServices.builder(AiCodeGeneratorService.class)
                 .chatModel(chatModel)
-                .streamingChatModel(streamingChatModel)
+                .streamingChatModel(openAiStreamingChatModel)
                 .chatMemory(chatMemory)
                 .build();
+    }
+
+    /**
+     *创建新的AI服务实例
+     */
+    private AiCodeGeneratorService createAiCodeGeneratorService(long appId, CodeGenTypeEnum codeGenType){
+        // 根据 appId 构建独立的对话记忆
+        var chatMemory = MessageWindowChatMemory
+                .builder()
+                .id(appId)
+                .chatMemoryStore(redisChatMemoryStore)
+                .maxMessages(20)
+                .build();
+        //从数据库加载历史对话到记忆中
+        chatHistoryService.loadChatHistoryToMemory(appId, chatMemory, 20);
+        return switch (codeGenType){
+            case VUE_PROJECT -> AiServices.builder(AiCodeGeneratorService.class)
+                    .streamingChatModel(reasoningStreamingChatModel)
+                    .chatMemoryProvider(memoryId->chatMemory)
+                    .tools(new FileWriteTool())
+                    .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
+                            toolExecutionRequest,"Error: there is no tool called" + toolExecutionRequest.name()
+                    ))
+                    .build();
+            case HTML,MULTI_FILE -> AiServices.builder(AiCodeGeneratorService.class)
+                    .chatModel(chatModel)
+                    .streamingChatModel(openAiStreamingChatModel)
+                    .chatMemory(chatMemory)
+                    .build();
+            default -> throw new BusinessException(ErrorCode.SYSTEM_ERROR,
+                    "不支持的代码生成类型：" + codeGenType.getValue());
+        };
     }
 
     /**
