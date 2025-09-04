@@ -6,6 +6,7 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import com.closer.service.biz.ai.core.AiCodeGeneratorFacade;
+import com.closer.service.biz.ai.core.handler.StreamHandlerExecutor;
 import com.closer.service.biz.ai.enums.CodeGenTypeEnum;
 import com.closer.service.biz.app.dto.AppAddRequest;
 import com.closer.service.biz.app.dto.AppAdminUpdateRequest;
@@ -58,12 +59,14 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
     private final AiCodeGeneratorFacade genCode;
 
     private final ChatHistoryService chatHistoryService;
+    private final StreamHandlerExecutor streamHandlerExecutor;
 
-    public AppServiceImpl(AppValidator validator, UserService userService,AiCodeGeneratorFacade genCode,ChatHistoryService chatHistoryService) {
+    public AppServiceImpl(AppValidator validator, UserService userService, AiCodeGeneratorFacade genCode, ChatHistoryService chatHistoryService, StreamHandlerExecutor streamHandlerExecutor) {
         this.validator = validator;
         this.userService = userService;
         this.genCode = genCode;
         this.chatHistoryService = chatHistoryService;
+        this.streamHandlerExecutor = streamHandlerExecutor;
     }
 
 
@@ -79,7 +82,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         // 应用名称暂时为 initPrompt 前 12 位
         app.setAppName(initPrompt.substring(0, Math.min(initPrompt.length(), 12)));
         // 暂时设置为多文件生成
-        app.setCodeGenType(CodeGenTypeEnum.MULTI_FILE.getValue());
+        app.setCodeGenType(CodeGenTypeEnum.VUE_PROJECT.getValue());
         // 插入数据库
         var result =this.save(app);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
@@ -286,26 +289,9 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         //通过校验后，添加用户消息到对话历史
         chatHistoryService.addChatMessage(appId,message, ChatHistoryMessageTypeEnum.USER.getValue(),loginUser.getId());
         //调用AI生成代码（流式）
-        var contentFlux = genCode.generateAndSaveCodeStream(message,codeGenTypeEnum,appId);
+        var codeStream = genCode.generateAndSaveCodeStream(message,codeGenTypeEnum,appId);
         // 收集AI响应内容并在完成后记录到对话历史
-        var aiResponseBuilder = new StringBuilder();
-        return contentFlux
-                .map(chunk -> {
-                    aiResponseBuilder.append( chunk);
-                    return chunk;
-                })
-                .doOnComplete(() -> {
-                    // 添加AI消息到对话历史
-                    var aiResponse = aiResponseBuilder.toString();
-                    if(StrUtil.isNotBlank(aiResponse)){
-                        chatHistoryService.addChatMessage(appId,aiResponseBuilder.toString(), ChatHistoryMessageTypeEnum.AI.getValue(),loginUser.getId());
-                    }
-                })
-                .doOnError(error -> {
-                    //如果AI回复失败，也要记录错误消息
-                    var errorMessage ="AI回复错误：" +  error.getMessage();
-                    chatHistoryService.addChatMessage(appId,errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(),loginUser.getId());
-                });
+        return streamHandlerExecutor.doExecute(codeStream,chatHistoryService,appId,loginUser,codeGenTypeEnum);
     }
 
     @Override
