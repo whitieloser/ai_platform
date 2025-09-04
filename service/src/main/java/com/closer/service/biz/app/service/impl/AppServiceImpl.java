@@ -6,6 +6,7 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import com.closer.service.biz.ai.core.AiCodeGeneratorFacade;
+import com.closer.service.biz.ai.core.builder.VueProjectBuilder;
 import com.closer.service.biz.ai.core.handler.StreamHandlerExecutor;
 import com.closer.service.biz.ai.enums.CodeGenTypeEnum;
 import com.closer.service.biz.app.dto.AppAddRequest;
@@ -59,14 +60,18 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
     private final AiCodeGeneratorFacade genCode;
 
     private final ChatHistoryService chatHistoryService;
+
     private final StreamHandlerExecutor streamHandlerExecutor;
 
-    public AppServiceImpl(AppValidator validator, UserService userService, AiCodeGeneratorFacade genCode, ChatHistoryService chatHistoryService, StreamHandlerExecutor streamHandlerExecutor) {
+    private final VueProjectBuilder vueProjectBuilder;
+
+    public AppServiceImpl(AppValidator validator, UserService userService, AiCodeGeneratorFacade genCode, ChatHistoryService chatHistoryService, StreamHandlerExecutor streamHandlerExecutor, VueProjectBuilder vueProjectBuilder) {
         this.validator = validator;
         this.userService = userService;
         this.genCode = genCode;
         this.chatHistoryService = chatHistoryService;
         this.streamHandlerExecutor = streamHandlerExecutor;
+        this.vueProjectBuilder = vueProjectBuilder;
     }
 
 
@@ -320,21 +325,33 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         if(!sourceDir.exists() || !sourceDir.isDirectory()){
             throw new BusinessException(ErrorCode.SYSTEM_ERROR,"应用代码不存在，请先生成代码");
         }
-        //7.复制文件到部署目录
+        //7.Vue项目特殊处理：执行构建
+        var codeGenTypeEnum = CodeGenTypeEnum.getEnumByValue(codeGenType);
+        if(codeGenTypeEnum == CodeGenTypeEnum.VUE_PROJECT){
+            //vue项目需要构建
+            var buildSuccess = vueProjectBuilder.buildProject(sourceDirPath);
+            ThrowUtils.throwIf(!buildSuccess,ErrorCode.SYSTEM_ERROR,"Vue项目构建失败，请重试");
+            // 检查dist目录是否存在
+            var distDir = new File(sourceDirPath,"dist");
+            ThrowUtils.throwIf(!distDir.exists(),ErrorCode.SYSTEM_ERROR,"Vue项目构建完成但未生成dist目录");
+            //构建完成后，需要将构建后的文件复制到部署目录
+            sourceDir = distDir;
+        }
+        //8.复制文件到部署目录
         var deployDirPath = AppConstant.CODE_DEPLOY_ROOT_DIR + File.separator + deployKey;
         try {
             FileUtil.copyContent(sourceDir, new File(deployDirPath), true);
         } catch (Exception e){
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "部署失败：" + e.getMessage());
         }
-        // 8. 更新应用的 deployKey 和部署时间
+        // 9. 更新应用的 deployKey 和部署时间
         var updateApp = new App();
         updateApp.setId(appId);
         updateApp.setDeployKey(deployKey);
         updateApp.setDeployedTime(LocalDateTime.now());
         var updateResult = this.updateById(updateApp);
         ThrowUtils.throwIf(!updateResult, ErrorCode.OPERATION_ERROR, "更新应用部署信息失败");
-        //9.返回可访问的URL
+        //10.返回可访问的URL
         return String.format("%s/%s/", AppConstant.CODE_DEPLOY_HOST, deployKey);
     }
 
