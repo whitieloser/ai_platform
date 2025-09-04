@@ -50,7 +50,7 @@ public class VueProjectBuilder {
                 log.info("命令执行成功:{}",command);
                 return true;
             }else {
-                log.error("命令执行失败:{},错误码是：{}",command,exitCode);
+                log.error("命令执行失败:{},错误码是：{}，错误信息是：{}",command,exitCode,RuntimeUtil.getErrorResult(process));
                 return false;
             }
         }catch (Exception e){
@@ -74,7 +74,7 @@ public class VueProjectBuilder {
     private boolean executeNpmBuild(File projectDir){
         log.info("执行npm run build ...");
         var command = String.format("%s run build",buildCommand("npm"));
-        return executeCommand(projectDir,command,180);
+        return executeCommand(projectDir,command,300);
     }
 
     /**
