@@ -17,6 +17,7 @@ import com.closer.service.biz.app.dto.vo.AppVO;
 import com.closer.service.biz.app.validator.AppValidator;
 import com.closer.service.biz.chatHistory.enums.ChatHistoryMessageTypeEnum;
 import com.closer.service.biz.chatHistory.service.ChatHistoryService;
+import com.closer.service.biz.cos.service.ScreenshotService;
 import com.closer.service.biz.user.dto.vo.LoginUserVO;
 import com.closer.service.biz.user.dto.vo.UserVO;
 import com.closer.service.biz.user.entity.User;
@@ -65,13 +66,18 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
 
     private final VueProjectBuilder vueProjectBuilder;
 
-    public AppServiceImpl(AppValidator validator, UserService userService, AiCodeGeneratorFacade genCode, ChatHistoryService chatHistoryService, StreamHandlerExecutor streamHandlerExecutor, VueProjectBuilder vueProjectBuilder) {
+    private final ScreenshotService screenshotService;
+
+    public AppServiceImpl(AppValidator validator, UserService userService, AiCodeGeneratorFacade genCode,
+                          ChatHistoryService chatHistoryService, StreamHandlerExecutor streamHandlerExecutor,
+                          VueProjectBuilder vueProjectBuilder,ScreenshotService screenshotService) {
         this.validator = validator;
         this.userService = userService;
         this.genCode = genCode;
         this.chatHistoryService = chatHistoryService;
         this.streamHandlerExecutor = streamHandlerExecutor;
         this.vueProjectBuilder = vueProjectBuilder;
+        this.screenshotService = screenshotService;
     }
 
 
@@ -351,8 +357,27 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         updateApp.setDeployedTime(LocalDateTime.now());
         var updateResult = this.updateById(updateApp);
         ThrowUtils.throwIf(!updateResult, ErrorCode.OPERATION_ERROR, "更新应用部署信息失败");
-        //10.返回可访问的URL
-        return String.format("%s/%s/", AppConstant.CODE_DEPLOY_HOST, deployKey);
+        //10.构建应用访问URL
+        var appDeployUrl= String.format("%s/%s/", AppConstant.CODE_DEPLOY_HOST, deployKey);
+        //11.异步生成截图并更新封面
+        generateAppScreenshotAsync(appId,appDeployUrl);
+       return appDeployUrl;
     }
+
+    @Override
+    public void generateAppScreenshotAsync(Long appId, String appUrl) {
+        // 使用虚拟线程异步执行
+        Thread.startVirtualThread(() -> {
+            // 调用截图服务生成截图并上传
+            var screenshotUrl = screenshotService.generateAndUploadScreenshot(appUrl);
+            // 更新应用封面字段
+            var updateApp = new App();
+            updateApp.setId(appId);
+            updateApp.setCover(screenshotUrl);
+            var updated = this.updateById(updateApp);
+            ThrowUtils.throwIf(!updated, ErrorCode.OPERATION_ERROR, "更新应用封面字段失败");
+        });
+    }
+
 
 }
