@@ -9,6 +9,7 @@ import com.closer.service.biz.ai.core.AiCodeGeneratorFacade;
 import com.closer.service.biz.ai.core.builder.VueProjectBuilder;
 import com.closer.service.biz.ai.core.handler.StreamHandlerExecutor;
 import com.closer.service.biz.ai.enums.CodeGenTypeEnum;
+import com.closer.service.biz.ai.service.AiCodeGenTypeRoutingService;
 import com.closer.service.biz.app.dto.AppAddRequest;
 import com.closer.service.biz.app.dto.AppAdminUpdateRequest;
 import com.closer.service.biz.app.dto.AppQueryRequest;
@@ -70,11 +71,15 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
     private final VueProjectBuilder vueProjectBuilder;
 
     private final ScreenshotService screenshotService;
+
     private final ProjectDownLoadService projectDownLoadService;
+
+    private final AiCodeGenTypeRoutingService aiCodeGenTypeRoutingService;
 
     public AppServiceImpl(AppValidator validator, UserService userService, AiCodeGeneratorFacade genCode,
                           ChatHistoryService chatHistoryService, StreamHandlerExecutor streamHandlerExecutor,
-                          VueProjectBuilder vueProjectBuilder, ScreenshotService screenshotService, ProjectDownLoadService projectDownLoadService) {
+                          VueProjectBuilder vueProjectBuilder, ScreenshotService screenshotService, ProjectDownLoadService projectDownLoadService,
+                          AiCodeGenTypeRoutingService aiCodeGenTypeRoutingService) {
         this.validator = validator;
         this.userService = userService;
         this.genCode = genCode;
@@ -83,6 +88,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         this.vueProjectBuilder = vueProjectBuilder;
         this.screenshotService = screenshotService;
         this.projectDownLoadService = projectDownLoadService;
+        this.aiCodeGenTypeRoutingService = aiCodeGenTypeRoutingService;
     }
 
 
@@ -97,11 +103,13 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         app.setUserId(loginUser.getId());
         // 应用名称暂时为 initPrompt 前 12 位
         app.setAppName(initPrompt.substring(0, Math.min(initPrompt.length(), 12)));
-        // 暂时设置为多文件生成
-        app.setCodeGenType(CodeGenTypeEnum.VUE_PROJECT.getValue());
+        // 使用AI智能选择代码生成类型
+        var type = aiCodeGenTypeRoutingService.routeCodeGenType(initPrompt);
+        app.setCodeGenType(type.getValue());
         // 插入数据库
         var result =this.save(app);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+        log.info("应用插入数据库成功: 应用id{}，类型：{}", app.getId(), type);
         return app.getId();
     }
 
