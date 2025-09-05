@@ -9,6 +9,7 @@ import com.closer.service.biz.ai.core.AiCodeGeneratorFacade;
 import com.closer.service.biz.ai.core.builder.VueProjectBuilder;
 import com.closer.service.biz.ai.core.handler.StreamHandlerExecutor;
 import com.closer.service.biz.ai.enums.CodeGenTypeEnum;
+import com.closer.service.biz.ai.service.AiCodeGenTypeRoutingService;
 import com.closer.service.biz.app.dto.AppAddRequest;
 import com.closer.service.biz.app.dto.AppAdminUpdateRequest;
 import com.closer.service.biz.app.dto.AppQueryRequest;
@@ -17,6 +18,8 @@ import com.closer.service.biz.app.dto.vo.AppVO;
 import com.closer.service.biz.app.validator.AppValidator;
 import com.closer.service.biz.chatHistory.enums.ChatHistoryMessageTypeEnum;
 import com.closer.service.biz.chatHistory.service.ChatHistoryService;
+import com.closer.service.biz.cos.service.ProjectDownLoadService;
+import com.closer.service.biz.cos.service.ScreenshotService;
 import com.closer.service.biz.user.dto.vo.LoginUserVO;
 import com.closer.service.biz.user.dto.vo.UserVO;
 import com.closer.service.biz.user.entity.User;
@@ -32,6 +35,8 @@ import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.closer.service.biz.app.entity.App;
 import com.closer.service.repository.AppMapper;
 import com.closer.service.biz.app.service.AppService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -65,13 +70,25 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
 
     private final VueProjectBuilder vueProjectBuilder;
 
-    public AppServiceImpl(AppValidator validator, UserService userService, AiCodeGeneratorFacade genCode, ChatHistoryService chatHistoryService, StreamHandlerExecutor streamHandlerExecutor, VueProjectBuilder vueProjectBuilder) {
+    private final ScreenshotService screenshotService;
+
+    private final ProjectDownLoadService projectDownLoadService;
+
+    private final AiCodeGenTypeRoutingService aiCodeGenTypeRoutingService;
+
+    public AppServiceImpl(AppValidator validator, UserService userService, AiCodeGeneratorFacade genCode,
+                          ChatHistoryService chatHistoryService, StreamHandlerExecutor streamHandlerExecutor,
+                          VueProjectBuilder vueProjectBuilder, ScreenshotService screenshotService, ProjectDownLoadService projectDownLoadService,
+                          AiCodeGenTypeRoutingService aiCodeGenTypeRoutingService) {
         this.validator = validator;
         this.userService = userService;
         this.genCode = genCode;
         this.chatHistoryService = chatHistoryService;
         this.streamHandlerExecutor = streamHandlerExecutor;
         this.vueProjectBuilder = vueProjectBuilder;
+        this.screenshotService = screenshotService;
+        this.projectDownLoadService = projectDownLoadService;
+        this.aiCodeGenTypeRoutingService = aiCodeGenTypeRoutingService;
     }
 
 
@@ -86,11 +103,13 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         app.setUserId(loginUser.getId());
         // 应用名称暂时为 initPrompt 前 12 位
         app.setAppName(initPrompt.substring(0, Math.min(initPrompt.length(), 12)));
-        // 暂时设置为多文件生成
-        app.setCodeGenType(CodeGenTypeEnum.VUE_PROJECT.getValue());
+        // 使用AI智能选择代码生成类型
+        var type = aiCodeGenTypeRoutingService.routeCodeGenType(initPrompt);
+        app.setCodeGenType(type.getValue());
         // 插入数据库
         var result =this.save(app);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+        log.info("应用插入数据库成功: 应用id{}，类型：{}", app.getId(), type);
         return app.getId();
     }
 
@@ -351,8 +370,47 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         updateApp.setDeployedTime(LocalDateTime.now());
         var updateResult = this.updateById(updateApp);
         ThrowUtils.throwIf(!updateResult, ErrorCode.OPERATION_ERROR, "更新应用部署信息失败");
-        //10.返回可访问的URL
-        return String.format("%s/%s/", AppConstant.CODE_DEPLOY_HOST, deployKey);
+        //10.构建应用访问URL
+        var appDeployUrl= String.format("%s/%s/", AppConstant.CODE_DEPLOY_HOST, deployKey);
+        //11.异步生成截图并更新封面
+        generateAppScreenshotAsync(appId,appDeployUrl);
+       return appDeployUrl;
     }
+
+    @Override
+    public void generateAppScreenshotAsync(Long appId, String appUrl) {
+        // 使用虚拟线程异步执行
+        Thread.startVirtualThread(() -> {
+            // 调用截图服务生成截图并上传
+            var screenshotUrl = screenshotService.generateAndUploadScreenshot(appUrl);
+            // 更新应用封面字段
+            var updateApp = new App();
+            updateApp.setId(appId);
+            updateApp.setCover(screenshotUrl);
+            var updated = this.updateById(updateApp);
+            ThrowUtils.throwIf(!updated, ErrorCode.OPERATION_ERROR, "更新应用封面字段失败");
+        });
+    }
+
+    @Override
+    public void downloadAppCode(Long appId, LoginUserVO loginUser, HttpServletResponse response) {
+        ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用 ID 不能为空");
+        var app = this.getById(appId);
+        ThrowUtils.throwIf(app == null, ErrorCode.NOT_FOUND_ERROR, "应用不存在");
+        //权限校验
+        if(!app.getUserId().equals(loginUser.getId())){
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR,"无权限下载该应用代码");
+        }
+        //构建应用代码目录路径（生成目录，非部署目录）
+        var codeGenType = app.getCodeGenType();
+        var sourceDirName = codeGenType + "_" + appId;
+        var sourceDirPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + sourceDirName;
+        var sourceDir = new File(sourceDirPath);
+        ThrowUtils.throwIf(!sourceDir.exists() || !sourceDir.isDirectory(), ErrorCode.NOT_FOUND_ERROR, "应用代码不存在，请先生成代码");
+        var downloadFileName = String.valueOf(appId);
+        projectDownLoadService.downloadProjectAsZip(sourceDirPath, downloadFileName, response);
+
+    }
+
 
 }
