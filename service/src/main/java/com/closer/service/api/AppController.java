@@ -4,6 +4,7 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.closer.service.biz.app.dto.*;
 import com.closer.service.biz.app.dto.vo.AppVO;
+import com.closer.service.biz.cos.service.ProjectDownLoadService;
 import com.closer.service.biz.user.dto.vo.LoginUserVO;
 import com.closer.service.support.annotation.AuthCheck;
 import com.closer.service.support.common.BaseResponse;
@@ -14,6 +15,7 @@ import com.closer.service.support.exception.ErrorCode;
 import com.closer.service.support.exception.ThrowUtils;
 import com.mybatisflex.core.paginate.Page;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
@@ -182,6 +184,19 @@ public class AppController {
         return ResultUtils.success(deployUrl);
     }
 
+    /**
+     * 下载应用代码
+     *
+     * @param appId 应用 ID
+     * @param request 请求
+     * @param response 响应
+     */
+    @GetMapping("/download/{appId}")
+    public void downloadAppCode(@PathVariable Long appId, HttpServletRequest request, HttpServletResponse response){
+        // 获取当前登录用户
+        var loginUser= getLoginUserVO(request);
+        appService.downloadAppCode(appId, loginUser,response);
+    }
 
     public LoginUserVO getLoginUserVO(HttpServletRequest request){
         var userObj = request.getSession().getAttribute(USER_LOGIN_STATE);

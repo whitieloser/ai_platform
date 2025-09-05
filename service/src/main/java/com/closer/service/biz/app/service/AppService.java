@@ -12,6 +12,8 @@ import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.core.service.IService;
 import com.closer.service.biz.app.entity.App;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import reactor.core.publisher.Flux;
 
 import java.util.List;
@@ -122,4 +124,21 @@ public interface AppService extends IService<App> {
      * @return 部署结果
      */
     String deployApp(Long appId, LoginUserVO loginUser);
+
+    /**
+     * 异步生成应用截图并更新封面
+     *
+     * @param appId  应用ID
+     * @param appUrl 应用访问URL
+     */
+    void generateAppScreenshotAsync(Long appId, String appUrl);
+
+    /**
+     * 下载应用代码
+     *
+     * @param appId  应用ID
+     * @param loginUserVO 登录用户
+     * @param response 响应对象
+     */
+    void downloadAppCode(Long appId, LoginUserVO loginUserVO, HttpServletResponse response);
 }
