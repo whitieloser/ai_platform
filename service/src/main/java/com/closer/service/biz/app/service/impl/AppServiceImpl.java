@@ -17,6 +17,7 @@ import com.closer.service.biz.app.dto.vo.AppVO;
 import com.closer.service.biz.app.validator.AppValidator;
 import com.closer.service.biz.chatHistory.enums.ChatHistoryMessageTypeEnum;
 import com.closer.service.biz.chatHistory.service.ChatHistoryService;
+import com.closer.service.biz.cos.service.ProjectDownLoadService;
 import com.closer.service.biz.cos.service.ScreenshotService;
 import com.closer.service.biz.user.dto.vo.LoginUserVO;
 import com.closer.service.biz.user.dto.vo.UserVO;
@@ -33,6 +34,8 @@ import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.closer.service.biz.app.entity.App;
 import com.closer.service.repository.AppMapper;
 import com.closer.service.biz.app.service.AppService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -67,10 +70,11 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
     private final VueProjectBuilder vueProjectBuilder;
 
     private final ScreenshotService screenshotService;
+    private final ProjectDownLoadService projectDownLoadService;
 
     public AppServiceImpl(AppValidator validator, UserService userService, AiCodeGeneratorFacade genCode,
                           ChatHistoryService chatHistoryService, StreamHandlerExecutor streamHandlerExecutor,
-                          VueProjectBuilder vueProjectBuilder,ScreenshotService screenshotService) {
+                          VueProjectBuilder vueProjectBuilder, ScreenshotService screenshotService, ProjectDownLoadService projectDownLoadService) {
         this.validator = validator;
         this.userService = userService;
         this.genCode = genCode;
@@ -78,6 +82,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         this.streamHandlerExecutor = streamHandlerExecutor;
         this.vueProjectBuilder = vueProjectBuilder;
         this.screenshotService = screenshotService;
+        this.projectDownLoadService = projectDownLoadService;
     }
 
 
@@ -377,6 +382,26 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
             var updated = this.updateById(updateApp);
             ThrowUtils.throwIf(!updated, ErrorCode.OPERATION_ERROR, "更新应用封面字段失败");
         });
+    }
+
+    @Override
+    public void downloadAppCode(Long appId, LoginUserVO loginUser, HttpServletResponse response) {
+        ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用 ID 不能为空");
+        var app = this.getById(appId);
+        ThrowUtils.throwIf(app == null, ErrorCode.NOT_FOUND_ERROR, "应用不存在");
+        //权限校验
+        if(!app.getUserId().equals(loginUser.getId())){
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR,"无权限下载该应用代码");
+        }
+        //构建应用代码目录路径（生成目录，非部署目录）
+        var codeGenType = app.getCodeGenType();
+        var sourceDirName = codeGenType + "_" + appId;
+        var sourceDirPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + sourceDirName;
+        var sourceDir = new File(sourceDirPath);
+        ThrowUtils.throwIf(!sourceDir.exists() || !sourceDir.isDirectory(), ErrorCode.NOT_FOUND_ERROR, "应用代码不存在，请先生成代码");
+        var downloadFileName = String.valueOf(appId);
+        projectDownLoadService.downloadProjectAsZip(sourceDirPath, downloadFileName, response);
+
     }
 
 
