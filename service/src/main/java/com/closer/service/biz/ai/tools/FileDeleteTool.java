@@ -1,10 +1,12 @@
 package com.closer.service.biz.ai.tools;
 
+import cn.hutool.json.JSONObject;
 import com.closer.service.support.constant.AppConstant;
 import dev.langchain4j.agent.tool.P;
 import dev.langchain4j.agent.tool.Tool;
 import dev.langchain4j.agent.tool.ToolMemoryId;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -15,7 +17,8 @@ import java.util.Arrays;
  * 支持AI 通过工具调用的方式删除文件
  */
 @Slf4j
-public class FileDeleteTool {
+@Component
+public class FileDeleteTool extends BaseTool {
 
     @Tool("删除指定路径的文件")
     public String deleteFile(
@@ -61,6 +64,22 @@ public class FileDeleteTool {
                 "index.html", "main.js", "main.ts", "App.vue", ".gitignore", "README.md"
         };
         return Arrays.stream(importantFiles).anyMatch(name->name.equalsIgnoreCase(fileName));
+    }
+
+    @Override
+    public String getToolName() {
+        return "deleteFile";
+    }
+
+    @Override
+    public String getDisplayName() {
+        return "删除文件";
+    }
+
+    @Override
+    public String generateToolExecutedResult(JSONObject arguments) {
+        var relativeFilePath = arguments.getStr("relativeFilePath");
+        return String.format(" [工具调用] %s %s", getDisplayName(), relativeFilePath);
     }
 
 }
