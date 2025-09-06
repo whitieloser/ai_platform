@@ -4,7 +4,7 @@ package com.closer.service.biz.ai.factory;
 
 import com.closer.service.biz.ai.enums.CodeGenTypeEnum;
 import com.closer.service.biz.ai.service.AiCodeGeneratorService;
-import com.closer.service.biz.ai.tools.FileWriteTool;
+import com.closer.service.biz.ai.tools.*;
 import com.closer.service.biz.chatHistory.service.ChatHistoryService;
 import com.closer.service.support.exception.BusinessException;
 import com.closer.service.support.exception.ErrorCode;
@@ -36,14 +36,17 @@ public class AiCodeGeneratorServiceFactory {
 
     private final ChatHistoryService chatHistoryService;
 
+    private final ToolManager toolManager;
+
     public AiCodeGeneratorServiceFactory(ChatModel chatModel, StreamingChatModel openAiStreamingChatModel,
                                          RedisChatMemoryStore redisChatMemoryStore, ChatHistoryService chatHistoryService,
-                                         StreamingChatModel reasoningStreamingChatModel) {
+                                         StreamingChatModel reasoningStreamingChatModel,ToolManager toolManager) {
         this.chatModel = chatModel;
         this.openAiStreamingChatModel = openAiStreamingChatModel;
         this.reasoningStreamingChatModel= reasoningStreamingChatModel;
         this.redisChatMemoryStore = redisChatMemoryStore;
         this.chatHistoryService = chatHistoryService;
+        this.toolManager = toolManager;
     }
 
     /**
@@ -123,7 +126,7 @@ public class AiCodeGeneratorServiceFactory {
             case VUE_PROJECT -> AiServices.builder(AiCodeGeneratorService.class)
                     .streamingChatModel(reasoningStreamingChatModel)
                     .chatMemoryProvider(memoryId->chatMemory)
-                    .tools(new FileWriteTool())
+                    .tools(toolManager.getAllTools())
                     .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
                             toolExecutionRequest,"Error: there is no tool called" + toolExecutionRequest.name()
                     ))
