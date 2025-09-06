@@ -6,11 +6,13 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.closer.service.biz.ai.core.builder.VueProjectBuilder;
 import com.closer.service.biz.ai.model.message.*;
+import com.closer.service.biz.ai.tools.ToolManager;
 import com.closer.service.biz.chatHistory.enums.ChatHistoryMessageTypeEnum;
 import com.closer.service.biz.chatHistory.service.ChatHistoryService;
 import com.closer.service.biz.user.dto.vo.LoginUserVO;
 import com.closer.service.biz.user.entity.User;
 import com.closer.service.support.constant.AppConstant;
+import dev.langchain4j.agent.tool.Tool;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -27,9 +29,11 @@ import java.util.Set;
 public class JsonMessageStreamHandler {
 
     private final VueProjectBuilder vueProjectBuilder;
+    private final ToolManager toolManager;
 
-    public JsonMessageStreamHandler(VueProjectBuilder vueProjectBuilder) {
+    public JsonMessageStreamHandler(VueProjectBuilder vueProjectBuilder, ToolManager toolManager) {
         this.vueProjectBuilder = vueProjectBuilder;
+        this.toolManager = toolManager;
     }
 
     /**
@@ -87,11 +91,15 @@ public class JsonMessageStreamHandler {
             case TOOL_REQUEST -> {
                 var toolRequestMessage = JSONUtil.toBean(chunk, ToolRequestMessage.class);
                 var toolId = toolRequestMessage.getId();
+                var toolName = toolRequestMessage.getName();
                 // 检查是否是第一次看到这个工具 ID
                 if (toolId != null && !seenToolIds.contains(toolId)) {
                     // 第一次调用这个工具，记录 ID 并完整返回工具信息
                     seenToolIds.add(toolId);
-                    return "\n\n[选择工具] 写入文件\n\n";
+                    // 根据工具名称获取工具实例
+                    var tool = toolManager.getTool(toolName);
+                    // 返回格式化的工具调用信息
+                    return tool.generateToolRequestResponse();
                 } else {
                     // 不是第一次调用这个工具，直接返回空
                     return "";
@@ -100,15 +108,10 @@ public class JsonMessageStreamHandler {
             case TOOL_EXECUTED -> {
                 var toolExecutedMessage = JSONUtil.toBean(chunk, ToolExecutedMessage.class);
                 var jsonObject = JSONUtil.parseObj(toolExecutedMessage.getArguments());
-                var relativeFilePath = jsonObject.getStr("relativeFilePath");
-                var suffix = FileUtil.getSuffix(relativeFilePath);
-                var content = jsonObject.getStr("content");
-                var result = String.format("""
-                        [工具调用] 写入文件 %s
-                        ```%s
-                        %s
-                        ```
-                        """, relativeFilePath, suffix, content);
+                // 根据工具名称获取工具实例
+                var toolName = toolExecutedMessage.getName();
+                var tool = toolManager.getTool(toolName);
+                String result = tool.generateToolExecutedResult(jsonObject);
                 // 输出前端和要持久化的内容
                 var output = String.format("\n\n%s\n\n", result);
                 chatHistoryStringBuilder.append(output);
