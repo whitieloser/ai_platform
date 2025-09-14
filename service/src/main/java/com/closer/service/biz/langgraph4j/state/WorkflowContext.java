@@ -2,6 +2,7 @@ package com.closer.service.biz.langgraph4j.state;
 
 import com.closer.service.biz.ai.enums.CodeGenTypeEnum;
 import com.closer.service.biz.langgraph4j.model.ImageResource;
+import com.closer.service.biz.langgraph4j.model.QualityResult;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -66,6 +67,11 @@ public class WorkflowContext implements Serializable {
      * 构建成功的目录
      */
     private String buildResultDir;
+
+    /**
+     * 质量检查结果
+     */
+    private QualityResult qualityResult;
 
     /**
      * 错误信息
