@@ -1,6 +1,7 @@
 package com.closer.service.biz.langgraph4j.state;
 
 import com.closer.service.biz.ai.enums.CodeGenTypeEnum;
+import com.closer.service.biz.langgraph4j.model.ImageCollectionPlan;
 import com.closer.service.biz.langgraph4j.model.ImageResource;
 import com.closer.service.biz.langgraph4j.model.QualityResult;
 import lombok.AllArgsConstructor;
@@ -77,6 +78,21 @@ public class WorkflowContext implements Serializable {
      * 错误信息
      */
     private String errorMessage;
+
+    /**
+     * 图片收集计划
+     */
+    private ImageCollectionPlan imageCollectionPlan;
+
+
+    /**
+     * 并发图片收集的中间结果字段
+     */
+    private List<ImageResource> contentImages;
+    private List<ImageResource> illustrations;
+    private List<ImageResource> diagrams;
+    private List<ImageResource> logos;
+
 
     @Serial
     private static final long serialVersionUID = 1L;
