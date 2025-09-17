@@ -16,6 +16,7 @@ import com.closer.service.support.exception.ThrowUtils;
 import com.mybatisflex.core.paginate.Page;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
@@ -78,6 +79,11 @@ public class AppController {
     }
 
     @PostMapping("/good/list/page/vo")
+    @Cacheable(
+            value = "good_app_page",
+            key = "T(com.closer.service.support.utils.CacheKeyUtils).generateKey(#params)",
+            condition = "#params.pageNum <= 10"
+    )
     public BaseResponse<Page<AppVO>> listGoodAppVOByPage(@RequestBody AppQueryRequest params){
         var result = appService.getGoodAppVOByPage(params);
         return ResultUtils.success(result);
