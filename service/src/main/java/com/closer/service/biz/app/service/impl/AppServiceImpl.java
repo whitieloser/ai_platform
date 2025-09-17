@@ -9,7 +9,7 @@ import com.closer.service.biz.ai.core.AiCodeGeneratorFacade;
 import com.closer.service.biz.ai.core.builder.VueProjectBuilder;
 import com.closer.service.biz.ai.core.handler.StreamHandlerExecutor;
 import com.closer.service.biz.ai.enums.CodeGenTypeEnum;
-import com.closer.service.biz.ai.service.AiCodeGenTypeRoutingService;
+import com.closer.service.biz.ai.factory.AiCodeGenTypeRoutingServiceFactory;
 import com.closer.service.biz.app.dto.AppAddRequest;
 import com.closer.service.biz.app.dto.AppAdminUpdateRequest;
 import com.closer.service.biz.app.dto.AppQueryRequest;
@@ -35,7 +35,6 @@ import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.closer.service.biz.app.entity.App;
 import com.closer.service.repository.AppMapper;
 import com.closer.service.biz.app.service.AppService;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -74,12 +73,12 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
 
     private final ProjectDownLoadService projectDownLoadService;
 
-    private final AiCodeGenTypeRoutingService aiCodeGenTypeRoutingService;
+    private final AiCodeGenTypeRoutingServiceFactory aiCodeGenTypeRoutingServiceFactory;
 
     public AppServiceImpl(AppValidator validator, UserService userService, AiCodeGeneratorFacade genCode,
                           ChatHistoryService chatHistoryService, StreamHandlerExecutor streamHandlerExecutor,
                           VueProjectBuilder vueProjectBuilder, ScreenshotService screenshotService, ProjectDownLoadService projectDownLoadService,
-                          AiCodeGenTypeRoutingService aiCodeGenTypeRoutingService) {
+                          AiCodeGenTypeRoutingServiceFactory aiCodeGenTypeRoutingServiceFactory) {
         this.validator = validator;
         this.userService = userService;
         this.genCode = genCode;
@@ -88,7 +87,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         this.vueProjectBuilder = vueProjectBuilder;
         this.screenshotService = screenshotService;
         this.projectDownLoadService = projectDownLoadService;
-        this.aiCodeGenTypeRoutingService = aiCodeGenTypeRoutingService;
+        this.aiCodeGenTypeRoutingServiceFactory = aiCodeGenTypeRoutingServiceFactory;
     }
 
 
@@ -103,9 +102,9 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         app.setUserId(loginUser.getId());
         // 应用名称暂时为 initPrompt 前 12 位
         app.setAppName(initPrompt.substring(0, Math.min(initPrompt.length(), 12)));
-        // 使用AI智能选择代码生成类型
+        // 使用 AI 智能选择代码生成类型（多例模式）
+        var aiCodeGenTypeRoutingService = aiCodeGenTypeRoutingServiceFactory.createAiCodeGenTypeRoutingService();
         var type = aiCodeGenTypeRoutingService.routeCodeGenType(initPrompt);
-        app.setCodeGenType(type.getValue());
         // 插入数据库
         var result =this.save(app);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
