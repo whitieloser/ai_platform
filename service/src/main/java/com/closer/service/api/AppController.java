@@ -4,8 +4,9 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.closer.service.biz.app.dto.*;
 import com.closer.service.biz.app.dto.vo.AppVO;
-import com.closer.service.biz.cos.service.ProjectDownLoadService;
 import com.closer.service.biz.user.dto.vo.LoginUserVO;
+import com.closer.service.config.ratelimit.RateLimit;
+import com.closer.service.config.ratelimit.RateLimitType;
 import com.closer.service.support.annotation.AuthCheck;
 import com.closer.service.support.common.BaseResponse;
 import com.closer.service.support.common.DeleteRequest;
@@ -143,6 +144,7 @@ public class AppController {
     }
 
     @GetMapping(value = "/chat/gen/code", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @RateLimit(limitType = RateLimitType.USER, rate = 5, rateInterval = 60, message = "AI 对话请求过于频繁，请稍后再试")
     public Flux<ServerSentEvent<String>> chatToGenCode(@RequestParam Long appId,
                                       @RequestParam String message,
                                       HttpServletRequest request) {
