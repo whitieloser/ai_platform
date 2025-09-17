@@ -3,9 +3,11 @@ package com.closer.service.biz.ai.factory;
 
 
 import com.closer.service.biz.ai.enums.CodeGenTypeEnum;
+import com.closer.service.biz.ai.guardrail.PromptSafetyInputGuardrail;
 import com.closer.service.biz.ai.service.AiCodeGeneratorService;
 import com.closer.service.biz.ai.tools.*;
 import com.closer.service.biz.chatHistory.service.ChatHistoryService;
+import com.closer.service.biz.langgraph4j.utils.SpringContextUtil;
 import com.closer.service.support.exception.BusinessException;
 import com.closer.service.support.exception.ErrorCode;
 import com.github.benmanes.caffeine.cache.Cache;
@@ -17,6 +19,7 @@ import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.service.AiServices;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -27,23 +30,16 @@ import java.time.Duration;
 public class AiCodeGeneratorServiceFactory {
 
     private final ChatModel chatModel;
-
-    private final StreamingChatModel openAiStreamingChatModel;
-
-    private final StreamingChatModel reasoningStreamingChatModel;
-
     private final RedisChatMemoryStore redisChatMemoryStore;
 
     private final ChatHistoryService chatHistoryService;
 
     private final ToolManager toolManager;
 
-    public AiCodeGeneratorServiceFactory(ChatModel chatModel, StreamingChatModel openAiStreamingChatModel,
+    public AiCodeGeneratorServiceFactory(@Qualifier("openAiChatModel") ChatModel chatModel,
                                          RedisChatMemoryStore redisChatMemoryStore, ChatHistoryService chatHistoryService,
-                                         StreamingChatModel reasoningStreamingChatModel,ToolManager toolManager) {
+                                         ToolManager toolManager) {
         this.chatModel = chatModel;
-        this.openAiStreamingChatModel = openAiStreamingChatModel;
-        this.reasoningStreamingChatModel= reasoningStreamingChatModel;
         this.redisChatMemoryStore = redisChatMemoryStore;
         this.chatHistoryService = chatHistoryService;
         this.toolManager = toolManager;
@@ -89,27 +85,6 @@ public class AiCodeGeneratorServiceFactory {
     }
 
     /**
-     * 创建新的 AI 服务实例
-     */
-    private AiCodeGeneratorService createAiCodeGeneratorService(long appId) {
-        log.info("为 appId: {} 创建新的 AI 服务实例", appId);
-        // 根据 appId 构建独立的对话记忆
-        var chatMemory = MessageWindowChatMemory
-                .builder()
-                .id(appId)
-                .chatMemoryStore(redisChatMemoryStore)
-                .maxMessages(20)
-                .build();
-        //从数据库加载历史对话到记忆中
-        chatHistoryService.loadChatHistoryToMemory(appId, chatMemory, 20);
-        return AiServices.builder(AiCodeGeneratorService.class)
-                .chatModel(chatModel)
-                .streamingChatModel(openAiStreamingChatModel)
-                .chatMemory(chatMemory)
-                .build();
-    }
-
-    /**
      *创建新的AI服务实例
      */
     private AiCodeGeneratorService createAiCodeGeneratorService(long appId, CodeGenTypeEnum codeGenType){
@@ -122,23 +97,41 @@ public class AiCodeGeneratorServiceFactory {
                 .build();
         //从数据库加载历史对话到记忆中
         chatHistoryService.loadChatHistoryToMemory(appId, chatMemory, 20);
-        return switch (codeGenType){
-            case VUE_PROJECT -> AiServices.builder(AiCodeGeneratorService.class)
-                    .streamingChatModel(reasoningStreamingChatModel)
-                    .chatMemoryProvider(memoryId->chatMemory)
-                    .tools(toolManager.getAllTools())
-                    .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
-                            toolExecutionRequest,"Error: there is no tool called" + toolExecutionRequest.name()
-                    ))
-                    .build();
-            case HTML,MULTI_FILE -> AiServices.builder(AiCodeGeneratorService.class)
-                    .chatModel(chatModel)
-                    .streamingChatModel(openAiStreamingChatModel)
-                    .chatMemory(chatMemory)
-                    .build();
+        // 根据代码生成类型选择不同的模型配置
+        return switch (codeGenType) {
+            case VUE_PROJECT -> {
+                // 使用多例模式的 StreamingChatModel 解决并发问题
+                var reasoningStreamingChatModel = SpringContextUtil.getBean("reasoningStreamingChatModelPrototype", StreamingChatModel.class);
+                yield AiServices.builder(AiCodeGeneratorService.class)
+                        .chatModel(chatModel)
+                        .streamingChatModel(reasoningStreamingChatModel)
+                        .chatMemoryProvider(memoryId -> chatMemory)
+                        .tools(toolManager.getAllTools())
+                        // 处理工具调用幻觉问题
+                        .hallucinatedToolNameStrategy(toolExecutionRequest ->
+                                ToolExecutionResultMessage.from(toolExecutionRequest,
+                                        "Error: there is no tool called " + toolExecutionRequest.name())
+                        )
+                        .maxSequentialToolsInvocations(20)  // 最多连续调用 20 次工具
+                        .inputGuardrails(new PromptSafetyInputGuardrail()) // 添加输入护轨
+//                        .outputGuardrails(new RetryOutputGuardrail()) // 添加输出护轨，为了流式输出，这里不使用
+                        .build();
+            }
+            case HTML, MULTI_FILE -> {
+                // 使用多例模式的 StreamingChatModel 解决并发问题
+                var openAiStreamingChatModel = SpringContextUtil.getBean("streamingChatModelPrototype", StreamingChatModel.class);
+                yield AiServices.builder(AiCodeGeneratorService.class)
+                        .chatModel(chatModel)
+                        .streamingChatModel(openAiStreamingChatModel)
+                        .chatMemory(chatMemory)
+                        .inputGuardrails(new PromptSafetyInputGuardrail()) //添加输入护轨
+//                      .outputGuardrails(new RetryOutputGuardrail()) // 添加输出护轨，为了流式输出，这里不使用
+                        .build();
+            }
             default -> throw new BusinessException(ErrorCode.SYSTEM_ERROR,
-                    "不支持的代码生成类型：" + codeGenType.getValue());
+                    "不支持的代码生成类型: " + codeGenType.getValue());
         };
+
     }
 
     /**

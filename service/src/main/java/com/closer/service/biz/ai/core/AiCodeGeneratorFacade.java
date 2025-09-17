@@ -1,6 +1,7 @@
 package com.closer.service.biz.ai.core;
 
 import cn.hutool.json.JSONUtil;
+import com.closer.service.biz.ai.core.builder.VueProjectBuilder;
 import com.closer.service.biz.ai.core.parser.CodeParserExecutor;
 import com.closer.service.biz.ai.core.saver.CodeFileSaverExecutor;
 import com.closer.service.biz.ai.enums.CodeGenTypeEnum;
@@ -9,12 +10,12 @@ import com.closer.service.biz.ai.model.message.AiResponseMessage;
 import com.closer.service.biz.ai.model.message.ToolExecutedMessage;
 import com.closer.service.biz.ai.model.message.ToolRequestMessage;
 import com.closer.service.biz.ai.service.AiCodeGeneratorService;
+import com.closer.service.support.constant.AppConstant;
 import com.closer.service.support.exception.BusinessException;
 import com.closer.service.support.exception.ErrorCode;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.service.TokenStream;
 import dev.langchain4j.service.tool.ToolExecution;
-import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -25,8 +26,15 @@ import java.io.File;
 @Slf4j
 public class AiCodeGeneratorFacade {
 
-    @Resource
-    private AiCodeGeneratorServiceFactory aiCodeGeneratorServiceFactory ;
+    private final AiCodeGeneratorServiceFactory aiCodeGeneratorServiceFactory ;
+
+    private final VueProjectBuilder vueProjectBuilder;
+
+    public AiCodeGeneratorFacade(AiCodeGeneratorServiceFactory aiCodeGeneratorServiceFactory,
+                                VueProjectBuilder vueProjectBuilder) {
+        this.aiCodeGeneratorServiceFactory = aiCodeGeneratorServiceFactory;
+        this.vueProjectBuilder = vueProjectBuilder;
+    }
 
     /**
      * 统一入口：根据类型生成并保存代码
@@ -79,7 +87,7 @@ public class AiCodeGeneratorFacade {
             }
             case VUE_PROJECT -> {
                 var result = aiCodeGeneratorService.generateVueProjectCodeStream(appId,userMessage);
-                yield processTokenStream(result);
+                yield processTokenStream(result,appId);
             }
             default -> {
                 var errorMessage = "不支持的生成类型：" + codeGenTypeEnum.getValue();
@@ -119,9 +127,10 @@ public class AiCodeGeneratorFacade {
      * 将 TokenStream 转换为 Flux<String>，并传递工具调用信息
      *
      * @param tokenStream TokenStream 对象
+     * @param appId       应用 ID
      * @return Flux<String> 流式响应
      */
-    private Flux<String> processTokenStream(TokenStream tokenStream) {
+    private Flux<String> processTokenStream(TokenStream tokenStream ,Long appId) {
         return Flux.create(sink -> {
             tokenStream.onPartialResponse((String partialResponse) -> {
                         AiResponseMessage aiResponseMessage = new AiResponseMessage(partialResponse);
@@ -136,8 +145,12 @@ public class AiCodeGeneratorFacade {
                         sink.next(JSONUtil.toJsonStr(toolExecutedMessage));
                     })
                     .onCompleteResponse((ChatResponse response) -> {
+                        // 执行 Vue 项目构建（同步执行，确保预览时项目已就绪）
+                        String projectPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + "vue_project_" + appId;
+                        vueProjectBuilder.buildProject(projectPath);
                         sink.complete();
                     })
+
                     .onError((Throwable error) -> {
                         error.printStackTrace();
                         sink.error(error);

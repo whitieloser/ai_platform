@@ -7,6 +7,7 @@ import com.closer.service.biz.langgraph4j.tools.UndrawIllustrationTool;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.service.AiServices;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -25,7 +26,7 @@ public class ImageCollectionServiceFactory {
     private final LogoGeneratorTool logoGeneratorTool;
 
     public ImageCollectionServiceFactory(
-            ChatModel chatModel,
+            @Qualifier("openAiChatModel") ChatModel chatModel,
             ImageSearchTool imageSearchTool,
             UndrawIllustrationTool undrawIllustrationTool,
             MermaidDiagramTool mermaidDiagramTool,
